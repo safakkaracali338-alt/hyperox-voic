@@ -1,1 +1,200 @@
+* {
+  box-sizing: border-box;
+}
 
+body {
+  margin: 0;
+  background: #090b12;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 65px 250px minmax(0, 1fr) 300px;
+  min-height: 100vh;
+}
+
+.rail {
+  background: #080910;
+  padding: 15px 10px;
+}
+
+.logo, .server {
+  background: #252938;
+  border-radius: 15px;
+  padding: 15px;
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.logo {
+  background: #5865f2;
+  font-weight: bold;
+}
+
+.sidebar, .chat {
+  background: #151823;
+  padding: 18px;
+}
+
+.sidebar header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.pill {
+  font-size: 11px;
+  color: #a5b4fc;
+}
+
+.section {
+  margin-top: 25px;
+  margin-bottom: 12px;
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.main {
+  padding: 25px;
+  min-width: 0;
+}
+
+.top, .roombar, .controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.top {
+  justify-content: space-between;
+}
+
+.eyebrow {
+  color: #818cf8;
+  font-size: 12px;
+}
+
+button {
+  background: #30364a;
+  color: white;
+  border: none;
+  padding: 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.primary {
+  background: #5865f2;
+}
+
+.danger {
+  background: #dc3545;
+}
+
+.stage {
+  background: #191d2b;
+  border-radius: 15px;
+  padding: 20px;
+  margin: 20px 0;
+  min-height: 250px;
+}
+
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.empty {
+  color: #9ca3af;
+  padding: 25px;
+}
+
+.profile {
+  display: flex;
+  gap: 8px;
+  margin-top: 30px;
+  align-items: center;
+}
+
+.avatar {
+  background: #5865f2;
+  border-radius: 50%;
+  padding: 12px;
+}
+
+input {
+  background: #222638;
+  color: white;
+  border: 1px solid #394056;
+  border-radius: 8px;
+  padding: 12px;
+  max-width: 100%;
+}
+
+.profileform {
+  min-width: 0;
+}
+
+.profileform input {
+  width: 100%;
+}
+
+.profileform small {
+  display: block;
+  margin-top: 5px;
+}
+
+.messages {
+  min-height: 250px;
+  overflow-wrap: anywhere;
+}
+
+.compose {
+  display: flex;
+  gap: 5px;
+}
+
+.compose input {
+  width: 100%;
+  min-width: 0;
+}
+
+.emojis {
+  margin-top: 15px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.footnote, #mode {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .app {
+    grid-template-columns: 1fr;
+  }
+
+  .rail {
+    display: flex;
+    gap: 10px;
+  }
+
+  .logo, .server {
+    margin: 0;
+  }
+
+  .sidebar, .main, .chat {
+    width: 100%;
+  }
+}
