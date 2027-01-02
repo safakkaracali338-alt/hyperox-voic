@@ -1,0 +1,583 @@
+// HYPEROX VOICE 9.3.0
+// public/client.js
+
+const socket = io();
+
+const $ = id => document.getElementById(id);
+
+let username = "";
+let loggedIn = false;
+let currentChannel = "genel-sohbet";
+let currentVoice = null;
+
+let textChannels = [];
+let voiceChannels = [];
+let voiceUsers = {};
+
+let localStream = null;
+let screenStream = null;
+let isMuted = false;
+
+const peers = new Map();
+const pendingCandidates = new Map();
+
+const rtcConfig = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" }
+  ]
+};
+
+const messagesBox = $("messages-box");
+const messageInput = $("message-input");
+const screenStage = $("screen-stage");
+const screenBtn = $("screen-share-btn");
+
+function make(tag, className, text) {
+  const el = document.createElement(tag);
+
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+
+  return el;
+}
+
+function clear(el) {
+  el.replaceChildren();
+}
+
+function showError(error) {
+  console.error(error);
+  alert(error.message || String(error));
+}
+
+// GIRIS
+
+function enterApp() {
+  username = $("username-input").value.trim().slice(0, 24);
+
+  if (!username) {
+    username = "Misafir_" + Math.floor(Math.random() * 9000);
+  }
+
+  loggedIn = true;
+
+  $("display-username").textContent = username;
+  $("user-avatar").textContent = username[0].toUpperCase();
+
+  $("login-modal").classList.add("hidden");
+
+  socket.emit("join-app", {
+    username,
+    channel: currentChannel
+  });
+}
+
+$("enter-btn").addEventListener("click", enterApp);
+
+$("username-input").addEventListener("keydown", e => {
+  if (e.key === "Enter") enterApp();
+});
+
+// ODA OLUSTURMA
+
+function openRoomModal() {
+  $("room-modal").classList.remove("hidden");
+  $("room-name-input").focus();
+}
+
+$("open-room-modal-btn").addEventListener(
+  "click",
+  openRoomModal
+);
+
+$("header-add-room").addEventListener(
+  "click",
+  openRoomModal
+);
+
+$("cancel-room-btn").addEventListener("click", () => {
+  $("room-modal").classList.add("hidden");
+});
+
+$("create-room-btn").addEventListener("click", () => {
+  const name = $("room-name-input").value.trim();
+  const type = $("room-type-select").value;
+
+  if (!name) {
+    alert("Oda adı yaz.");
+    return;
+  }
+
+  socket.emit("create-room", { name, type });
+
+  $("room-name-input").value = "";
+  $("room-modal").classList.add("hidden");
+});
+
+// KANALLAR
+
+function renderChannels() {
+  const textList = $("text-channels-list");
+  const voiceList = $("voice-channels-list");
+
+  clear(textList);
+  clear(voiceList);
+
+  textChannels.forEach(channel => {
+    const btn = make(
+      "button",
+      "channel-item",
+      "# " + channel
+    );
+
+    btn.type = "button";
+
+    if (channel === currentChannel) {
+      btn.classList.add("active");
+    }
+
+    btn.addEventListener("click", () => {
+      if (channel === currentChannel) return;
+
+      currentChannel = channel;
+
+      $("current-channel-title").textContent = channel;
+
+      messageInput.placeholder =
+        "#" + channel + " kanalına mesaj yaz";
+
+      clear(messagesBox);
+      renderChannels();
+
+      socket.emit("switch-channel", channel);
+    });
+
+    textList.appendChild(btn);
+  });
+
+  voiceChannels.forEach(room => {
+    const btn = make(
+      "button",
+      "voice-item",
+      "🔊 " + room
+    );
+
+    btn.type = "button";
+
+    btn.addEventListener("click", () => {
+      joinVoiceRoom(room).catch(showError);
+    });
+
+    voiceList.appendChild(btn);
+
+    const members = make("div", "voice-members");
+    members.dataset.room = room;
+
+    voiceList.appendChild(members);
+  });
+
+  renderVoiceUsers();
+}
+
+// MESAJLASMA
+
+function appendMessage(message) {
+  const row = make("div", "msg-row");
+  const meta = make("div", "msg-meta");
+
+  meta.append(
+    make("strong", "", String(message.user || "Misafir")),
+    make("span", "", String(message.time || ""))
+  );
+
+  const text = make(
+    "div",
+    "msg-text",
+    String(message.text || "")
+  );
+
+  row.append(meta, text);
+
+  messagesBox.appendChild(row);
+  messagesBox.scrollTop = messagesBox.scrollHeight;
+}
+
+function renderMessages(messages) {
+  clear(messagesBox);
+
+  if (Array.isArray(messages)) {
+    messages.forEach(appendMessage);
+  }
+}
+
+$("message-form").addEventListener("submit", e => {
+  e.preventDefault();
+
+  const text = messageInput.value.trim();
+
+  if (!text) return;
+
+  if (!loggedIn || !socket.connected) {
+    alert("Önce sunucuya bağlan.");
+    return;
+  }
+
+  socket.emit("send-message", {
+    channel: currentChannel,
+    text: text.slice(0, 2000)
+  });
+
+  messageInput.value = "";
+});
+
+// SOCKET BAGLANTISI
+
+socket.on("connect", () => {
+  if (loggedIn) {
+    socket.emit("join-app", {
+      username,
+      channel: currentChannel
+    });
+  }
+});
+
+socket.on("disconnect", () => {
+  closeAllPeers();
+  stopScreenShare();
+  stopMicrophone();
+
+  currentVoice = null;
+
+  $("voice-status-bar").classList.add("hidden");
+});
+
+socket.on("init-state", data => {
+  textChannels = data.textChannels || [];
+  voiceChannels = data.voiceChannels || [];
+  voiceUsers = data.voiceUsers || {};
+
+  currentChannel = data.activeChannel || "genel-sohbet";
+
+  $("current-channel-title").textContent = currentChannel;
+
+  renderChannels();
+  renderMessages(data.history || []);
+});
+
+socket.on("rooms-updated", data => {
+  textChannels = data.textChannels || [];
+  voiceChannels = data.voiceChannels || [];
+  voiceUsers = data.voiceUsers || {};
+
+  renderChannels();
+});
+
+socket.on("channel-history", renderMessages);
+
+socket.on("new-message", ({ channel, msg }) => {
+  if (channel === currentChannel) {
+    appendMessage(msg);
+  }
+});
+
+// MIKROFON
+
+async function getMicrophone() {
+  if (localStream && localStream.active) {
+    return localStream;
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("Mikrofon kullanılamıyor.");
+  }
+
+  localStream = await navigator.mediaDevices.getUserMedia({
+    audio: true
+  });
+
+  localStream.getAudioTracks().forEach(track => {
+    track.enabled = !isMuted;
+  });
+
+  return localStream;
+}
+
+function stopMicrophone() {
+  if (!localStream) return;
+
+  localStream.getTracks().forEach(track => track.stop());
+  localStream = null;
+}
+
+$("mute-btn").addEventListener("click", () => {
+  isMuted = !isMuted;
+
+  $("mute-btn").textContent = isMuted ? "🔇" : "🎙️";
+  $("mute-btn").classList.toggle("muted", isMuted);
+
+  if (localStream) {
+    localStream.getAudioTracks().forEach(track => {
+      track.enabled = !isMuted;
+    });
+  }
+
+  if (currentVoice) {
+    socket.emit("toggle-mute", isMuted);
+  }
+});
+
+// SES KANALLARI
+
+async function joinVoiceRoom(room) {
+  if (!loggedIn || !socket.connected) {
+    alert("Önce sunucuya giriş yap.");
+    return;
+  }
+
+  if (currentVoice === room) return;
+
+  if (currentVoice) {
+    leaveVoiceRoom();
+  }
+
+  await getMicrophone();
+
+  currentVoice = room;
+
+  $("voice-status-bar").classList.remove("hidden");
+  $("active-voice-name").textContent = room;
+
+  socket.emit("join-voice", room);
+}
+
+function leaveVoiceRoom() {
+  stopScreenShare();
+  closeAllPeers();
+  stopMicrophone();
+
+  currentVoice = null;
+
+  $("voice-status-bar").classList.add("hidden");
+
+  socket.emit("leave-voice");
+}
+
+$("disconnect-voice-btn").addEventListener(
+  "click",
+  leaveVoiceRoom
+);
+
+// SES ODASINDAKI KISILER
+
+function renderVoiceUsers() {
+  const sidebar = $("online-members-list");
+  clear(sidebar);
+
+  document.querySelectorAll(".voice-members").forEach(box => {
+    clear(box);
+
+    const users = voiceUsers[box.dataset.room] || {};
+
+    Object.values(users).forEach(user => {
+      const name = String(user.username || "Misafir");
+
+      const label =
+        "🟢 " + name +
+        (user.muted ? " 🔇" : " 🎙️") +
+        (user.sharing ? " 🔴 CANLI" : "");
+
+      box.appendChild(
+        make("div", "voice-member-tag", label)
+      );
+
+      sidebar.appendChild(
+        make(
+          "div",
+          "member-card",
+          "🎧 " + name + " • " + box.dataset.room
+        )
+      );
+    });
+  });
+}
+
+socket.on("voice-update", users => {
+  voiceUsers = users || {};
+  renderVoiceUsers();
+});
+
+// WEBRTC
+
+function sendSignal(peerId, signal) {
+  socket.emit("webrtc-signal", {
+    targetId: peerId,
+    signal
+  });
+}
+
+function updateScreenStage() {
+  screenStage.classList.toggle(
+    "hidden",
+    screenStage.children.length === 0
+  );
+}
+
+function attachVideoTile(id, stream, label, muted = false) {
+  let tile = document.getElementById("tile-" + id);
+
+  if (!tile) {
+    tile = make("div", "screen-card");
+    tile.id = "tile-" + id;
+
+    const video = document.createElement("video");
+    video.autoplay = true;
+    video.playsInline = true;
+
+    tile.append(
+      video,
+      make("div", "screen-label", label)
+    );
+
+    screenStage.appendChild(tile);
+  }
+
+  const video = tile.querySelector("video");
+
+  video.srcObject = stream;
+  video.muted = muted;
+  video.play().catch(console.warn);
+
+  updateScreenStage();
+}
+
+function attachRemoteAudio(peerId, stream) {
+  let audio = document.getElementById("audio-" + peerId);
+
+  if (!audio) {
+    audio = document.createElement("audio");
+    audio.id = "audio-" + peerId;
+    audio.autoplay = true;
+    audio.playsInline = true;
+
+    $("remote-audios").appendChild(audio);
+  }
+
+  audio.srcObject = stream;
+  audio.play().catch(console.warn);
+}
+
+function createPeer(peerId) {
+  if (peers.has(peerId)) {
+    return peers.get(peerId);
+  }
+
+  const pc = new RTCPeerConnection(rtcConfig);
+  peers.set(peerId, pc);
+
+  if (localStream) {
+    localStream.getAudioTracks().forEach(track => {
+      pc.addTrack(track, localStream);
+    });
+  }
+
+  if (screenStream) {
+    screenStream.getVideoTracks().forEach(track => {
+      pc.addTrack(track, screenStream);
+    });
+  }
+
+  pc.onicecandidate = e => {
+    if (e.candidate) {
+      sendSignal(peerId, {
+        candidate: e.candidate.toJSON()
+      });
+    }
+  };
+
+  pc.ontrack = e => {
+    const stream = e.streams[0] ||
+      new MediaStream([e.track]);
+
+    if (e.track.kind === "audio") {
+      attachRemoteAudio(peerId, stream);
+    } else {
+      attachVideoTile(peerId, stream, "Ekran Yayını");
+
+      e.track.addEventListener("ended", () => {
+        document.getElementById("tile-" + peerId)?.remove();
+        updateScreenStage();
+      });
+    }
+  };
+
+  return pc;
+}
+
+function removePeer(peerId) {
+  const pc = peers.get(peerId);
+
+  if (pc) {
+    pc.close();
+    peers.delete(peerId);
+  }
+
+  pendingCandidates.delete(peerId);
+
+  document.getElementById("audio-" + peerId)?.remove();
+  document.getElementById("tile-" + peerId)?.remove();
+
+  updateScreenStage();
+}
+
+function closeAllPeers() {
+  for (const peerId of [...peers.keys()]) {
+    removePeer(peerId);
+  }
+}
+
+async function sendOffer(peerId) {
+  const pc = createPeer(peerId);
+
+  const offer = await pc.createOffer();
+
+  await pc.setLocalDescription(offer);
+
+  sendSignal(peerId, {
+    sdp: pc.localDescription
+  });
+}
+
+async function flushCandidates(peerId, pc) {
+  const list = pendingCandidates.get(peerId) || [];
+  pendingCandidates.delete(peerId);
+
+  for (const candidate of list) {
+    await pc.addIceCandidate(candidate);
+  }
+}
+
+socket.on("webrtc-peer-joined", async ({ peerId, voiceRoom }) => {
+  if (!currentVoice || currentVoice !== voiceRoom) return;
+  if (peerId === socket.id) return;
+
+  try {
+    await sendOffer(peerId);
+  } catch (error) {
+    console.error("WebRTC teklif hatası:", error);
+  }
+});
+
+socket.on("webrtc-signal", async ({ fromId, signal }) => {
+  if (!currentVoice || !signal) return;
+
+  try {
+    const pc = createPeer(fromId);
+
+    if (signal.sdp) {
+      await pc.setRemoteDescription(signal.sdp);
+      await flushCandidates(fromId, pc);
+
+      if (signal.sdp.type === "offer") {
+        const answer = await pc.createAnswer();
+
+        await pc.setLocalDescription
