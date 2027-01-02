@@ -1,13 +1,1 @@
- {
-  "name": "hyperox-voice",
-  "version": "9.3.0",
-  "private": true,
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "dependencies": {
-    "express": "^4.19.2",
-    "socket.io": "^4.8.1"
-  }
-}
+  {"name":"hyperox-voice","version":"7.0.0","private":true,"scripts":{"start":"node server.js"},"engines":{"node":">=20"},"dependencies":{"express":"^4.21.2","socket.io":"^4.8.1"}}
