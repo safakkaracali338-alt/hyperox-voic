@@ -1,44 +1,366 @@
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto');
-const {Server}=require('socket.io');
-const channels=['Genel Ses','Oyun Odası','Müzik Odası','Sohbet Odası','Özel Oda'];
-const users=new Map(),sessions=new Map(),friends=new Map(),members=new Map();
-const files={'/':'index.html','/index.html':'index.html','/style.css':'style.css','/client.js':'client.js'};
-function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
-function body(req){return new Promise((resolve,reject)=>{let s='';req.on('data',c=>{s+=c;if(s.length>10000){reject(new Error('Çok büyük'));req.destroy();}});req.on('end',()=>{try{resolve(JSON.parse(s))}catch{reject(new Error('Geçersiz JSON'))}});});}
-function auth(req){const token=(req.headers.authorization||'').replace(/^Bearer /,'');return sessions.get(token);}
-const server=http.createServer(async(req,res)=>{
- const url=new URL(req.url,'http://localhost');
- if(req.method==='POST'&&['/api/register','/api/login'].includes(url.pathname)){
-  try{const d=await body(req),name=String(d.name||'').trim(),password=String(d.password||'');
-   if(!/^[\p{L}\p{N}_-]{3,24}$/u.test(name)||password.length<8||password.length>128)return json(res,400,{error:'Ad 3-24 karakter, şifre en az 8 karakter olmalı.'});
-   const key=name.toLocaleLowerCase('tr');
-   if(url.pathname==='/api/register'){
-    if(users.has(key))return json(res,409,{error:'Bu kullanıcı adı kullanılıyor.'});
-    const salt=crypto.randomBytes(16).toString('hex');const hash=crypto.scryptSync(password,salt,64).toString('hex');users.set(key,{name,salt,hash});
-   }else{const u=users.get(key);if(!u)return json(res,401,{error:'Giriş bilgileri yanlış.'});const h=crypto.scryptSync(password,u.salt,64);if(!crypto.timingSafeEqual(h,Buffer.from(u.hash,'hex')))return json(res,401,{error:'Giriş bilgileri yanlış.'});}
-   const token=crypto.randomBytes(32).toString('hex');sessions.set(token,key);return json(res,200,{token,name:users.get(key).name});
-  }catch(e){return json(res,400,{error:'İstek geçersiz.'});}
- }
- if(url.pathname==='/api/me') {const key=auth(req);return json(res,key?200:401,key?{name:users.get(key).name,friends:[...(friends.get(key)||[])]}:{error:'Giriş yap.'});}
- if(url.pathname==='/api/friend'&&req.method==='POST'){
-  const key=auth(req);if(!key)return json(res,401,{error:'Giriş yap.'});
-  try{const d=await body(req),other=String(d.name||'').toLocaleLowerCase('tr');if(!users.has(other)||other===key)return json(res,400,{error:'Kullanıcı bulunamadı.'});
-   if(!friends.has(key))friends.set(key,new Set());friends.get(key).add(users.get(other).name);return json(res,200,{friends:[...friends.get(key)]});}catch{return json(res,400,{error:'Geçersiz istek.'});}
- }
- if(req.method!=='GET'||!files[url.pathname])return json(res,404,{error:'Bulunamadı'});
- const file=files[url.pathname],mime=file.endsWith('.css')?'text/css':file.endsWith('.js')?'application/javascript':'text/html';
- fs.readFile(path.join(__dirname,file),(e,data)=>{if(e)return json(res,404,{error:'Dosya yok'});res.writeHead(200,{'Content-Type':mime+'; charset=utf-8'});res.end(data);});
+ // HYPEROX VOICE 9.3.0
+// server.js
+
+const express = require("express");
+const http = require("http");
+const path = require("path");
+const fs = require("fs");
+const { Server } = require("socket.io");
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+
+const PORT = process.env.PORT || 10000;
+const DATA_FILE = path.join(__dirname, "data.json");
+
+const defaultData = {
+  textChannels: [
+    "genel-sohbet",
+    "duyurular",
+    "oyun-odasi"
+  ],
+  voiceChannels: [
+    "Sesli Sohbet 1",
+    "Oyun Sesli"
+  ],
+  messages: {
+    "genel-sohbet": [],
+    "duyurular": [],
+    "oyun-odasi": []
+  }
+};
+
+function loadData() {
+  try {
+    if (fs.existsSync(DATA_FILE)) {
+      const data = JSON.parse(
+        fs.readFileSync(DATA_FILE, "utf8")
+      );
+
+      if (
+        Array.isArray(data.textChannels) &&
+        Array.isArray(data.voiceChannels) &&
+        data.messages &&
+        typeof data.messages === "object"
+      ) {
+        return data;
+      }
+    }
+  } catch (error) {
+    console.error("Veri okuma hatası:", error);
+  }
+
+  return defaultData;
+}
+
+const store = loadData();
+const voiceUsers = {};
+
+store.voiceChannels.forEach((room) => {
+  voiceUsers[room] = {};
 });
-const io=new Server(server,{maxHttpBufferSize:1000000});
-function roster(room){return [...members.values()].filter(m=>m.room===room).map(m=>({id:m.id,name:m.name,mic:m.mic,cam:m.cam,screen:m.screen}));}
-function broadcast(room){io.to(room).emit('roster',roster(room));}
-io.use((socket,next)=>{const key=sessions.get(socket.handshake.auth?.token);if(!key)return next(new Error('Önce giriş yap.'));socket.data.key=key;socket.data.name=users.get(key).name;next();});
-io.on('connection',socket=>{
- socket.on('join',room=>{if(!channels.includes(room))return;const old=members.get(socket.id);if(old){socket.leave(old.room);members.delete(socket.id);socket.to(old.room).emit('peer-left',socket.id);broadcast(old.room);}socket.join(room);members.set(socket.id,{id:socket.id,name:socket.data.name,room,mic:false,cam:false,screen:false});socket.emit('joined',{room,id:socket.id,peers:roster(room).filter(m=>m.id!==socket.id)});broadcast(room);});
- socket.on('leave',()=>{const m=members.get(socket.id);if(!m)return;socket.leave(m.room);members.delete(socket.id);socket.to(m.room).emit('peer-left',socket.id);broadcast(m.room);});
- socket.on('chat',text=>{const m=members.get(socket.id);if(!m||typeof text!=='string')return;const clean=text.trim().slice(0,500);if(clean)io.to(m.room).emit('chat',{name:m.name,text:clean});});
- socket.on('media',flags=>{const m=members.get(socket.id);if(!m)return;for(const k of ['mic','cam','screen'])if(typeof flags?.[k]==='boolean')m[k]=flags[k];broadcast(m.room);});
- socket.on('signal',d=>{const m=members.get(socket.id),other=members.get(d?.to);if(!m||!other||m.room!==other.room||!['offer','answer','candidate'].includes(d?.type))return;io.to(d.to).emit('signal',{from:socket.id,type:d.type,data:d.data});});
- socket.on('disconnect',()=>{const m=members.get(socket.id);if(m){members.delete(socket.id);socket.to(m.room).emit('peer-left',socket.id);broadcast(m.room);}});
+
+function saveData() {
+  try {
+    fs.writeFileSync(
+      DATA_FILE,
+      JSON.stringify(store, null, 2),
+      "utf8"
+    );
+  } catch (error) {
+    console.error("Veri kaydetme hatası:", error);
+  }
+}
+
+app.use(
+  express.static(path.join(__dirname, "public"))
+);
+
+app.get("/", (req, res) => {
+  res.sendFile(
+    path.join(__dirname, "public", "index.html")
+  );
 });
-server.listen(process.env.PORT||3000,'0.0.0.0',()=>console.log('HYPEROX VOICE hazır'));
+
+function getVoiceRoom(socketId) {
+  for (const room of Object.keys(voiceUsers)) {
+    if (voiceUsers[room][socketId]) {
+      return room;
+    }
+  }
+
+  return null;
+}
+
+function removeFromVoice(socket) {
+  const oldRoom = getVoiceRoom(socket.id);
+
+  if (!oldRoom) return;
+
+  delete voiceUsers[oldRoom][socket.id];
+
+  socket.leave("voice:" + oldRoom);
+
+  io.to("voice:" + oldRoom).emit(
+    "webrtc-peer-left",
+    { peerId: socket.id }
+  );
+
+  io.emit("voice-update", voiceUsers);
+}
+
+io.on("connection", (socket) => {
+  console.log("Kullanıcı bağlandı:", socket.id);
+
+  socket.on("join-app", (data = {}) => {
+    const username = String(
+      data.username || "Misafir"
+    ).trim().slice(0, 24);
+
+    socket.data.username = username || "Misafir";
+
+    const requestedChannel = String(
+      data.channel || ""
+    );
+
+    const activeChannel =
+      store.textChannels.includes(requestedChannel)
+        ? requestedChannel
+        : store.textChannels[0];
+
+    if (socket.data.textChannel) {
+      socket.leave(
+        "text:" + socket.data.textChannel
+      );
+    }
+
+    socket.join("text:" + activeChannel);
+    socket.data.textChannel = activeChannel;
+
+    socket.emit("init-state", {
+      textChannels: store.textChannels,
+      voiceChannels: store.voiceChannels,
+      activeChannel,
+      history: store.messages[activeChannel] || [],
+      voiceUsers
+    });
+  });
+
+  // YENI ODA OLUSTUR
+
+  socket.on("create-room", (data = {}) => {
+    if (!socket.data.username) return;
+
+    const name = String(data.name || "")
+      .trim()
+      .slice(0, 24);
+
+    if (!name) return;
+
+    if (data.type === "voice") {
+      if (store.voiceChannels.includes(name)) return;
+
+      store.voiceChannels.push(name);
+      voiceUsers[name] = {};
+    } else {
+      const slug = name
+        .toLocaleLowerCase("tr-TR")
+        .replace(/[^\p{L}\p{N}\s-]/gu, "")
+        .replace(/\s+/g, "-")
+        .slice(0, 24);
+
+      if (!slug) return;
+      if (store.textChannels.includes(slug)) return;
+
+      store.textChannels.push(slug);
+      store.messages[slug] = [];
+    }
+
+    saveData();
+
+    io.emit("rooms-updated", {
+      textChannels: store.textChannels,
+      voiceChannels: store.voiceChannels,
+      voiceUsers
+    });
+  });
+
+  // METIN KANALI DEGISTIR
+
+  socket.on("switch-channel", (channel) => {
+    if (!socket.data.username) return;
+
+    if (!store.textChannels.includes(channel)) {
+      return;
+    }
+
+    if (socket.data.textChannel) {
+      socket.leave(
+        "text:" + socket.data.textChannel
+      );
+    }
+
+    socket.join("text:" + channel);
+    socket.data.textChannel = channel;
+
+    socket.emit(
+      "channel-history",
+      store.messages[channel] || []
+    );
+  });
+
+  // MESAJ GONDER
+
+  socket.on("send-message", (data = {}) => {
+    if (!socket.data.username) return;
+
+    const channel = String(data.channel || "");
+    const text = String(data.text || "")
+      .trim()
+      .slice(0, 2000);
+
+    if (!text) return;
+
+    if (!store.textChannels.includes(channel)) {
+      return;
+    }
+
+    if (socket.data.textChannel !== channel) {
+      return;
+    }
+
+    const message = {
+      id:
+        Date.now().toString(36) +
+        Math.random().toString(36).slice(2),
+      user: socket.data.username,
+      text,
+      time: new Date().toLocaleTimeString("tr-TR", {
+        hour: "2-digit",
+        minute: "2-digit"
+      })
+    };
+
+    if (!store.messages[channel]) {
+      store.messages[channel] = [];
+    }
+
+    store.messages[channel].push(message);
+
+    if (store.messages[channel].length > 200) {
+      store.messages[channel].shift();
+    }
+
+    saveData();
+
+    io.to("text:" + channel).emit("new-message", {
+      channel,
+      msg: message
+    });
+  });
+
+  // SES ODASINA KATIL
+
+  socket.on("join-voice", (room) => {
+    if (!socket.data.username) return;
+
+    if (!store.voiceChannels.includes(room)) {
+      return;
+    }
+
+    removeFromVoice(socket);
+
+    const existingPeers = Object.keys(
+      voiceUsers[room]
+    );
+
+    socket.join("voice:" + room);
+
+    voiceUsers[room][socket.id] = {
+      id: socket.id,
+      username: socket.data.username,
+      muted: false,
+      sharing: false
+    };
+
+    io.emit("voice-update", voiceUsers);
+
+    // Yeni katılan kullanıcıya, odadaki
+    // mevcut kullanıcılar teklif gönderir.
+    existingPeers.forEach((peerId) => {
+      io.to(peerId).emit("webrtc-peer-joined", {
+        peerId: socket.id,
+        voiceRoom: room
+      });
+    });
+  });
+
+  // SES ODASINDAN CIK
+
+  socket.on("leave-voice", () => {
+    removeFromVoice(socket);
+  });
+
+  // MIKROFON DURUMU
+
+  socket.on("toggle-mute", (muted) => {
+    const room = getVoiceRoom(socket.id);
+
+    if (!room) return;
+
+    voiceUsers[room][socket.id].muted =
+      Boolean(muted);
+
+    io.emit("voice-update", voiceUsers);
+  });
+
+  // EKRAN PAYLASIM DURUMU
+
+  socket.on("toggle-screen", (sharing) => {
+    const room = getVoiceRoom(socket.id);
+
+    if (!room) return;
+
+    voiceUsers[room][socket.id].sharing =
+      Boolean(sharing);
+
+    io.emit("voice-update", voiceUsers);
+  });
+
+  // WEBRTC SINYALLEŞME
+
+  socket.on("webrtc-signal", (data = {}) => {
+    const targetId = String(data.targetId || "");
+
+    const senderRoom = getVoiceRoom(socket.id);
+    const targetRoom = getVoiceRoom(targetId);
+
+    if (!senderRoom || senderRoom !== targetRoom) {
+      return;
+    }
+
+    if (!data.signal || typeof data.signal !== "object") {
+      return;
+    }
+
+    io.to(targetId).emit("webrtc-signal", {
+      fromId: socket.id,
+      signal: data.signal
+    });
+  });
+
+  // BAGLANTI KESILDI
+
+  socket.on("disconnect", () => {
+    removeFromVoice(socket);
+
+    console.log("Kullanıcı ayrıldı:", socket.id);
+  });
+});
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(
+    "HYPEROX VOICE 9.3.0 çalışıyor. Port: " + PORT
+  );
+});
