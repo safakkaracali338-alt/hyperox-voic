@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+  <title>HYPEROX VOICE 9.3.0</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- GIRIS EKRANI -->
+<div id="login-modal" class="modal-backdrop">
+  <div class="modal-card">
+    <h2>HYPEROX VOICE</h2>
+    <p>Sunucuya bağlanmak için kullanıcı adını gir</p>
+    <input id="username-input"
+           placeholder="Kullanıcı adın"
+           maxlength="24">
+    <button id="enter-btn">Sunucuya Gir</button>
+  </div>
+</div>
+
+<!-- ODA OLUSTURMA -->
+<div id="room-modal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <h2>Yeni Oda Oluştur</h2>
+    <p>Metin veya ses kanalı ekle</p>
+
+    <input id="room-name-input"
+           placeholder="Oda adı"
+           maxlength="24">
+
+    <select id="room-type-select">
+      <option value="text"># Metin Kanalı</option>
+      <option value="voice">🔊 Ses Kanalı</option>
+    </select>
+
+    <div class="modal-actions">
+      <button id="cancel-room-btn"
+              class="btn-secondary">İptal</button>
+      <button id="create-room-btn">Oluştur</button>
+    </div>
+  </div>
+</div>
+
+<!-- ANA UYGULAMA -->
+<div class="app-shell">
+
+  <!-- SUNUCU MENUSU -->
+  <aside class="servers-rail">
+    <button class="server-icon active">HX</button>
+    <div class="rail-divider"></div>
+    <button id="open-room-modal-btn"
+            class="server-icon add">+</button>
+  </aside>
+
+  <!-- KANALLAR -->
+  <aside class="channels-sidebar">
+    <div class="guild-header">
+      <span>HYPEROX VOICE</span>
+      <button id="header-add-room"
+              class="mini-add">+</button>
+    </div>
+
+    <div class="channel-scroll">
+      <div class="category-title">METİN KANALLARI</div>
+      <div id="text-channels-list"></div>
+
+      <div class="category-title">SES KANALLARI</div>
+      <div id="voice-channels-list"></div>
+    </div>
+
+    <!-- SES BAGLANTISI -->
+    <div id="voice-status-bar"
+         class="voice-status hidden">
+      <div>
+        <div class="status-ok">Ses Bağlandı</div>
+        <small id="active-voice-name"></small>
+      </div>
+
+      <div class="voice-controls">
+        <button id="screen-share-btn"
+                title="Ekran Paylaş">🖥️</button>
+        <button id="disconnect-voice-btn"
+                class="btn-danger"
+                title="Bağlantıyı Kes">📞</button>
+      </div>
+    </div>
+
+    <!-- KULLANICI -->
+    <div class="user-panel">
+      <div id="user-avatar" class="avatar">H</div>
+
+      <div class="user-meta">
+        <strong id="display-username">Misafir</strong>
+        <span>Çevrimiçi</span>
+      </div>
+
+      <button id="mute-btn"
+              class="icon-btn"
+              title="Mikrofon">🎙️</button>
+    </div>
+  </aside>
+
+  <!-- SOHBET -->
+  <main class="chat-area">
+    <header class="chat-header">
+      <span class="hash">#</span>
+      <h3 id="current-channel-title">genel-sohbet</h3>
+    </header>
+
+    <!-- EKRAN YAYINLARI -->
+    <div id="screen-stage"
+         class="screen-stage hidden"></div>
+
+    <!-- MESAJLAR -->
+    <div id="messages-box"
+         class="messages-box"></div>
+
+    <form id="message-form" class="message-form">
+      <input id="message-input"
+             placeholder="Mesaj yaz..."
+             maxlength="2000">
+      <button type="submit">Gönder</button>
+    </form>
+  </main>
+
+  <!-- SESLI ODADAKILER -->
+  <aside class="members-sidebar">
+    <div class="category-title">SESLİ ODADAKİLER</div>
+    <div id="online-members-list"></div>
+  </aside>
+
+</div>
+
+<!-- UZAK SESLER -->
+<div id="remote-audios" hidden></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/client.js"></script>
+
+</body>
+</html>
