@@ -1,0 +1,151 @@
+/* HYPEROX VOICE 9.3.0 */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+
+body {
+  background: #313338;
+  color: #dbdee1;
+  min-height: 100vh;
+}
+
+button, input, select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* GIRIS EKRANI */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 16px;
+}
+
+.modal-card {
+  background: #313338;
+  padding: 28px;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 380px;
+  text-align: center;
+  box-shadow: 0 10px 35px #0008;
+}
+
+.modal-card h2 {
+  color: white;
+  margin-bottom: 12px;
+}
+
+.modal-card p {
+  color: #b5bac1;
+  margin-bottom: 18px;
+}
+
+.modal-card input,
+.modal-card select {
+  width: 100%;
+  padding: 12px;
+  margin-bottom: 12px;
+  background: #1e1f22;
+  color: white;
+  border: none;
+  border-radius: 7px;
+}
+
+.modal-card button {
+  background: #5865f2;
+  color: white;
+  border: none;
+  border-radius: 7px;
+  padding: 12px;
+  width: 100%;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.modal-actions .btn-secondary {
+  background: #4e5058;
+}
+
+/* ANA UYGULAMA */
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 72px 240px minmax(0, 1fr) 220px;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* SUNUCU MENUSU */
+
+.servers-rail {
+  background: #1e1f22;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0;
+  gap: 12px;
+}
+
+.server-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #313338;
+  color: white;
+  border: none;
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.server-icon.active {
+  background: #5865f2;
+  border-radius: 16px;
+}
+
+.server-icon.add {
+  color: #23a55a;
+  font-size: 28px;
+}
+
+.rail-divider {
+  width: 32px;
+  height: 2px;
+  background: #35363c;
+}
+
+/* KANALLAR */
+
+.channels-sidebar {
+  background: #2b2d31;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.guild-header {
+  height: 52px;
+  padding: 0 15px;
+  display: flex;
+  justify-content: space-between;
