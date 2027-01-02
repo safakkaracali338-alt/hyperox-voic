@@ -1,366 +1,55 @@
- // HYPEROX VOICE 9.3.0
-// server.js
-
-const express = require("express");
-const http = require("http");
-const path = require("path");
-const fs = require("fs");
-const { Server } = require("socket.io");
-
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server);
-
-const PORT = process.env.PORT || 10000;
-const DATA_FILE = path.join(__dirname, "data.json");
-
-const defaultData = {
-  textChannels: [
-    "genel-sohbet",
-    "duyurular",
-    "oyun-odasi"
-  ],
-  voiceChannels: [
-    "Sesli Sohbet 1",
-    "Oyun Sesli"
-  ],
-  messages: {
-    "genel-sohbet": [],
-    "duyurular": [],
-    "oyun-odasi": []
-  }
-};
-
-function loadData() {
-  try {
-    if (fs.existsSync(DATA_FILE)) {
-      const data = JSON.parse(
-        fs.readFileSync(DATA_FILE, "utf8")
-      );
-
-      if (
-        Array.isArray(data.textChannels) &&
-        Array.isArray(data.voiceChannels) &&
-        data.messages &&
-        typeof data.messages === "object"
-      ) {
-        return data;
-      }
-    }
-  } catch (error) {
-    console.error("Veri okuma hatası:", error);
-  }
-
-  return defaultData;
-}
-
-const store = loadData();
-const voiceUsers = {};
-
-store.voiceChannels.forEach((room) => {
-  voiceUsers[room] = {};
+ 'use strict';
+const express=require('express'),http=require('http'),{Server}=require('socket.io');
+const app=express(),server=http.createServer(app),io=new Server(server,{maxHttpBufferSize:100000});
+const FILES={"/": ["text/html", "<!doctype html><html lang=\"tr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HYPEROX VOICE 6.1</title><link rel=\"stylesheet\" href=\"/style.css?v=61\"></head><body>\n<div class=\"app\"><nav class=\"rail\"><div class=\"logo\">H</div><div class=\"server\">🎮</div><div class=\"server\">🎧</div><div class=\"server\">💬</div></nav>\n<aside class=\"sidebar\"><header><b>HYPEROX</b><span class=\"pill\">VOICE 6.1</span></header><div class=\"section\">🔊 SES KANALLARI</div><div id=\"channels\"></div><div class=\"section\">👥 ARKADAŞLAR</div><div id=\"friends\" class=\"people\"><small>Henüz arkadaş yok</small></div><div class=\"section\">🟢 ÇEVRİM İÇİ</div><div id=\"online\" class=\"people\"></div><div class=\"profile\"><div class=\"avatar\">H</div><div class=\"profileform\"><input id=\"name\" value=\"Hyperox\" maxlength=\"24\" aria-label=\"Kullanıcı adı\"><small id=\"connection\">Bağlanıyor...</small></div><button id=\"save\" title=\"Adını kaydet\">✓</button></div></aside>\n<main class=\"main\"><div class=\"top\"><div><div class=\"eyebrow\">HYPEROX VOICE • SESLİ SOHBET</div><h1 id=\"title\">🔊 Genel Ses</h1></div><span id=\"status\" class=\"status\">Hazır</span></div><div class=\"roombar\"><div class=\"badge\">🟢 <span id=\"count\">0</span> katılımcı</div><button class=\"primary\" id=\"join\">🔊 Odaya Katıl</button><button id=\"leave\" class=\"danger\" disabled>📞 Ayrıl</button></div><div class=\"stage\"><div class=\"stageheading\"><h2>🎥 Oda görüntüleri</h2><span>Kamera veya ekran paylaşımı açıldığında burada görünür</span></div><div id=\"tiles\" class=\"tiles\"><div class=\"empty\" id=\"empty\">🔊 Bir ses kanalına katıl. Herkes kamerasını ve ekranını kendisi açabilir.</div></div></div><div class=\"controls\"><button id=\"mic\" disabled>🎤 Mikrofon Açık</button><button id=\"cam\" disabled>📷 Kamera Aç</button><button id=\"screen\" disabled>🖥️ Ekran Paylaş</button><span id=\"mode\">Henüz odaya katılmadın</span></div><div class=\"footnote\">Kamera ve ekran paylaşımı sadece sen düğmeye bastığında açılır. Tarayıcı izin isteyebilir.</div></main>\n<aside class=\"chat\"><div class=\"chathead\"><h2>💬 Oda Sohbeti</h2><span id=\"chatRoom\"># Genel Ses</span></div><div id=\"messages\" class=\"messages\"></div><form id=\"chatForm\" class=\"compose\"><input id=\"message\" placeholder=\"Mesaj yaz...\" maxlength=\"500\" autocomplete=\"off\"><button>➤</button></form><div class=\"emojis\" id=\"emojis\"><button>😀</button><button>😂</button><button>❤️</button><button>🔥</button><button>🎮</button><button>👍</button></div></aside></div>\n<script src=\"/socket.io/socket.io.js\"></script><script src=\"/client.js?v=61\"></script></body></html>\n"], "/style.css": ["text/css", ":root{font-family:Segoe UI,Arial,sans-serif;color:#e9eaf6;background:#10121c}*{box-sizing:border-box}body{margin:0}button,input{font:inherit}button{cursor:pointer;border:1px solid #45485d;background:#292d42;color:#f2f3ff;border-radius:11px;padding:10px 13px}button:hover{background:#404663}button:disabled{opacity:.42;cursor:not-allowed}.app{display:grid;grid-template-columns:72px 255px minmax(340px,1fr) 320px;height:100vh;min-height:600px}.rail{background:#0b0d16;padding:16px 10px;display:flex;align-items:center;gap:15px;flex-direction:column}.logo{background:linear-gradient(135deg,#9b5cf5,#4d83ff);width:48px;height:48px;border-radius:16px;display:grid;place-items:center;font-weight:900;font-size:27px}.server{width:44px;height:44px;border-radius:14px;background:#24283d;display:grid;place-items:center;font-size:24px}.sidebar{background:#191c2a;display:flex;flex-direction:column;min-width:0}.sidebar header{display:flex;justify-content:space-between;align-items:center;padding:24px 18px;border-bottom:1px solid #34384c}.pill{font-size:10px;background:#41416d;padding:6px;border-radius:20px}.section{font-size:11px;letter-spacing:1.4px;color:#a7a9bd;font-weight:700;padding:20px 17px 10px}.channel{padding:10px 14px;margin:3px 9px;border-radius:10px;cursor:pointer;color:#bfc4d8}.channel.active{background:#383d5c;color:white}.channel:hover{background:#2e3249}.channeltitle{display:flex;justify-content:space-between;font-weight:650}.channel small{color:#9fa5b9}.members{padding:5px 0 0 19px}.member{font-size:12px;padding:4px;color:#c4c9dc}.people{padding:0 12px;overflow:auto;max-height:190px}.person{display:flex;justify-content:space-between;align-items:center;padding:7px;border-radius:8px;gap:5px;font-size:12px}.person button{padding:4px 7px;font-size:11px}.profile{margin-top:auto;background:#111421;display:flex;gap:8px;padding:12px;align-items:center}.avatar{background:#7456d8;border-radius:50%;width:35px;height:35px;display:grid;place-items:center;font-weight:800}.profileform{flex:1;min-width:0}.profile input{width:100%;border:0;color:#fff;background:transparent;font-weight:700;outline:0}.profile small{font-size:10px;color:#9fa9c5}.profile button{padding:6px}.main{background:radial-gradient(ellipse at 80% 0%,#242544 0%,#141624 60%);display:flex;flex-direction:column;min-width:0}.top{padding:27px 26px 12px;display:flex;align-items:center;justify-content:space-between}.eyebrow{color:#a5a9c6;font-size:11px;letter-spacing:2px}.top h1{font-size:28px;margin:8px 0}.status{font-size:12px;color:#b8d5b8;background:#1b392e;border-radius:20px;padding:8px 12px}.roombar{padding:8px 26px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.badge{background:#282b42;border-radius:30px;padding:10px 14px;font-size:13px;margin-right:auto}.primary{background:#5c61e7;border-color:#777df8}.danger{background:#a73854;border-color:#b44c63}.stage{padding:0 26px;min-height:0;flex:1;display:flex;flex-direction:column}.stageheading{display:flex;align-items:center;justify-content:space-between;gap:10px}.stageheading h2{font-size:16px}.stageheading span{font-size:11px;color:#a9acc4}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));align-content:start;gap:14px;overflow:auto;flex:1;padding:10px 0}.empty{border:1px dashed #4b506a;border-radius:16px;color:#aab0c7;display:grid;place-items:center;text-align:center;padding:35px;min-height:200px;grid-column:1/-1}.tile{position:relative;min-height:190px;border-radius:16px;background:#0a0c13;overflow:hidden;border:1px solid #3a4058}.tile video{width:100%;height:100%;max-height:350px;object-fit:contain;background:#070912}.tile label{position:absolute;left:9px;bottom:9px;background:#14182ddd;padding:7px 10px;border-radius:8px;font-size:12px}.controls{display:flex;gap:9px;flex-wrap:wrap;align-items:center;padding:16px 26px;border-top:1px solid #34374b}.controls button{font-size:13px}.controls span{color:#aeb3cc;font-size:12px}.footnote{padding:0 26px 15px;font-size:11px;color:#8e94ae}.chat{display:flex;flex-direction:column;background:#1a1d2b;border-left:1px solid #32364c;min-width:0}.chathead{padding:19px;border-bottom:1px solid #353a4e}.chathead h2{font-size:17px;margin:0 0 5px}.chathead span{color:#a4aac0;font-size:12px}.messages{flex:1;overflow:auto;padding:14px;min-height:0}.msg{margin-bottom:14px}.msg strong{font-size:13px;color:#c7bbff}.msg time{color:#777f9a;font-size:10px;margin-left:8px}.msg p{font-size:13px;line-height:1.45;word-break:break-word;margin:5px 0}.compose{display:flex;padding:10px;gap:7px}.compose input{min-width:0;flex:1;background:#2a2e42;border:1px solid #454b65;color:white;padding:12px;border-radius:10px}.emojis{display:flex;gap:4px;padding:0 10px 12px}.emojis button{padding:6px;border:0;background:transparent}@media(max-width:1100px){.app{grid-template-columns:60px 215px minmax(300px,1fr)}.chat{grid-column:3;max-height:270px;border-top:1px solid #383d52}.main{grid-column:3;grid-row:1}.app{grid-template-rows:minmax(380px,1fr) 270px}.rail,.sidebar{grid-row:1/3}}@media(max-width:680px){.app{grid-template-columns:1fr;grid-template-rows:auto auto auto;height:auto}.rail{display:none}.sidebar{grid-column:1;grid-row:1}.main{grid-column:1;grid-row:2;min-height:580px}.chat{grid-column:1;grid-row:3;min-height:300px}.people{max-height:90px}.stageheading span{display:none}}\n\nbutton{box-shadow:0 5px 0 #0b0d18,0 8px 14px #0008;transition:transform .12s,box-shadow .12s}\nbutton:hover:not(:disabled){transform:translateY(-2px)}\nbutton:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 #0b0d18}\n.logo,.server,.avatar{box-shadow:0 6px 0 #0b0d18,inset 0 3px 6px #fff4;transition:transform .3s}\n.server:hover,.logo:hover{transform:perspective(200px) rotateY(25deg) scale(1.1)}\n.channel,.msg,.badge{box-shadow:0 4px 10px #0006;transition:transform .2s}\n.channel:hover{transform:perspective(300px) rotateY(8deg) translateX(4px)}\n.msg{background:#23273a;border-radius:10px;padding:9px}\n.tile{box-shadow:0 14px 28px #000a;transition:transform .3s}.tile:hover{transform:perspective(700px) rotateX(4deg) scale(1.02)}\nselect{margin:10px;padding:8px;background:#292d42;color:#fff;border-radius:8px}\n.typing{font-size:11px;color:#aaa;height:16px;padding:0 12px}.dm{color:#ffb7e6;font-size:13px}\n.games{position:fixed;inset:0;margin:auto;width:min(340px,94vw);height:max-content;max-height:94vh;overflow:auto;background:#1a1d2b;border:1px solid #666c99;border-radius:20px;padding:16px;text-align:center;z-index:9;box-shadow:0 30px 80px #000}\n.games[hidden]{display:none}\n.board{display:grid;grid-template-columns:repeat(3,70px);gap:9px;justify-content:center;transform:perspective(500px) rotateX(35deg);margin-bottom:8px}\n.cell{height:70px;font-size:30px;font-weight:900}\n.scene{perspective:500px;width:80px;height:80px;margin:20px auto}\n.cube{width:80px;height:80px;position:relative;transform-style:preserve-3d;transition:transform 1.2s}\n.face{position:absolute;inset:0;display:grid;place-items:center;font-size:66px;background:#eef;color:#223;border:2px solid #778;border-radius:10px}\n.f1{transform:translateZ(40px)}.f2{transform:rotateY(90deg) translateZ(40px)}.f3{transform:rotateX(90deg) translateZ(40px)}.f4{transform:rotateX(-90deg) translateZ(40px)}.f5{transform:rotateY(-90deg) translateZ(40px)}.f6{transform:rotateY(180deg) translateZ(40px)}\n\n.games[hidden]{display:none}.field{display:block;width:100%;margin:6px 0;padding:10px}.hero{font-size:60px;width:96px;margin:auto;border-radius:50%;background:#7456d8;box-shadow:0 10px 0 #0009,inset 0 8px 16px #fff5}\n.field3d{position:relative;height:160px;background:repeating-linear-gradient(#2d8a43 0 20px,#267a3a 20px 40px);transform:perspective(400px) rotateX(38deg);border:3px solid #fff}\n.field3d span{position:absolute;left:50%;transform:translateX(-50%);font-size:32px;transition:left .3s,bottom .5s}\n.keeper{top:2px}.ball{bottom:8%}.road{background:#444}.car{bottom:4%}.rock{top:0;transition:none!important}\n"], "/client.js": ["text/javascript", "'use strict';\nconst $=id=>document.getElementById(id),socket=io(),peers=new Map();\nconst rooms=['Genel Ses','Oyun Odası','Müzik Odası','Yayın Odası'];\nlet selected=rooms[0],joined=null,micStream=null,videoStream=null,videoMode='off',muted=false,roster=[],directory=[],online=[],friendList=[],session=0,joining=false,videoBusy=false;\nlet ice={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};\nconst iceReady=fetch('/config').then(r=>r.ok?r.json():null).then(c=>{if(c?.iceServers)ice=c}).catch(()=>{});\n// Tarayıcı sesi otomatik çalmayı engellerse ilk tıklamada başlat\ndocument.addEventListener('click',()=>{for(const m of document.querySelectorAll('audio,video'))m.play().catch(()=>{})});\nfunction note(text){$('status').textContent=text}\nfunction userName(){return $('name').value.trim().slice(0,24)||'Hyperox'}\nfunction setControls(){const active=!!joined;for(const id of ['mic','cam','screen','leave'])$(id).disabled=!active;$('join').disabled=active&&joined===selected;$('join').textContent=active&&joined!==selected?'🔄 Odayı Değiştir':'🔊 Odaya Katıl';$('mic').textContent=muted?'🔇 Mikrofonu Aç':'🎤 Mikrofonu Kapat';$('cam').textContent=videoMode==='camera'?'📷 Kamerayı Kapat':'📷 Kamera Aç';$('screen').textContent=videoMode==='screen'?'🛑 Paylaşımı Durdur':'🖥️ Ekran Paylaş';$('mode').textContent=active?'🟢 '+joined+' odasındasın':'Henüz odaya katılmadın';}\nfunction renderChannels(){const wrap=$('channels');wrap.replaceChildren();for(const r of directory.length?directory:rooms.map(room=>({room,people:[]}))){const item=document.createElement('div');item.className='channel'+(selected===r.room?' active':'');const head=document.createElement('div');head.className='channeltitle';head.textContent='🔊 '+r.room;const num=document.createElement('small');num.textContent=String(r.people.length);head.append(num);item.append(head);const list=document.createElement('div');list.className='members';for(const p of r.people){const line=document.createElement('div');line.className='member';line.textContent=(p.mic?'🎤 ':'🔇 ')+p.name+(p.video==='camera'?' 📷':p.video==='screen'?' 🖥️':'');list.append(line)}item.append(list);item.onclick=()=>selectRoom(r.room);wrap.append(item)}}\nfunction renderPeople(){const wrap=$('online');wrap.replaceChildren();for(const u of online){if(u.id===socket.id)continue;const row=document.createElement('div');row.className='person';const name=document.createElement('span');name.textContent=(u.status||'🟢')+' '+u.name;row.append(name);const b=document.createElement('button');b.textContent='➕ Arkadaş';b.onclick=()=>{socket.emit('friend-request',u.id);note(u.name+' kişisine arkadaşlık isteği gönderildi')};row.append(b);wrap.append(row)}if(!wrap.children.length)wrap.textContent='Başka kullanıcı yok';const f=$('friends');f.replaceChildren();for(const u of friendList){const row=document.createElement('div');row.className='person';row.textContent='💜 '+u.name;f.append(row)}if(!friendList.length)f.textContent='Henüz arkadaş yok'}\nfunction selectRoom(room){selected=room;$('title').textContent='🔊 '+room;$('chatRoom').textContent='# '+room;$('messages').replaceChildren();socket.emit('history',room);renderChannels();setControls();$('count').textContent=String((directory.find(x=>x.room===room)?.people||[]).length)}\nfunction appendMessage(m){if(m.room!==selected)return;const row=document.createElement('div');row.className='msg';const name=document.createElement('strong');name.textContent=m.name;const time=document.createElement('time');time.textContent=new Date(m.time).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});const p=document.createElement('p');p.textContent=m.text;row.append(name,time,p);$('messages').append(row);$('messages').scrollTop=$('messages').scrollHeight}\nfunction tile(id,label,stream,local=false){let t=document.getElementById('tile-'+id);if(!t){t=document.createElement('div');t.className='tile';t.id='tile-'+id;const v=document.createElement('video');v.autoplay=true;v.playsInline=true;v.muted=local;const caption=document.createElement('label');t.append(v,caption);$('tiles').append(t)}t.querySelector('label').textContent=label;const video=t.querySelector('video');if(video.srcObject!==stream)video.srcObject=stream;t.querySelector('video').play().catch(()=>{});refreshEmpty();return t}\nfunction refreshEmpty(){const e=$('empty');e.style.display=$('tiles').querySelector('.tile')?'none':'grid'}\nfunction removeTile(id){document.getElementById('tile-'+id)?.remove();refreshEmpty()}\nfunction peer(id){if(peers.has(id))return peers.get(id);const pc=new RTCPeerConnection(ice);const entry={pc,audio:null,video:null,pending:[],remote:new MediaStream(),queue:Promise.resolve()};peers.set(id,entry);pc.onicecandidate=e=>{if(e.candidate)socket.emit('signal',{to:id,kind:'candidate',payload:e.candidate})};pc.ontrack=e=>{entry.remote.addTrack(e.track);if(e.track.kind==='audio'){let a=document.getElementById('audio-'+id);if(!a){a=document.createElement('audio');a.id='audio-'+id;a.autoplay=true;document.body.append(a)}a.srcObject=new MediaStream([e.track]);a.play().catch(()=>{})}else{e.track.onunmute=()=>updatePeerTile(id);e.track.onmute=()=>updatePeerTile(id);updatePeerTile(id)}};pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')note('Bir kullanıcıyla bağlantı kurulamadı. Ağ için TURN sunucusu gerekebilir.')};return entry}\nfunction updatePeerTile(id){const info=roster.find(x=>x.id===id);const entry=peers.get(id);if(!entry)return;if(!info||info.video==='off'){removeTile(id);return}const track=entry.remote.getVideoTracks()[0];if(track){const old=document.querySelector('#tile-'+CSS.escape(id)+' video')?.srcObject;tile(id,info.name+(info.video==='screen'?' • Ekran':' • Kamera'),old?.getVideoTracks()[0]===track?old:new MediaStream([track]));}else{note(info.name+' görüntüsü bağlanıyor...')}}\nfunction closePeer(id){const p=peers.get(id);if(p){p.pc.close();peers.delete(id)}document.getElementById('audio-'+id)?.remove();removeTile(id)}\nasync function attach(p,transceiver){const kind=transceiver.receiver.track.kind;transceiver.direction='sendrecv';p[kind]=transceiver.sender;const stream=kind==='audio'?micStream:videoStream;await transceiver.sender.replaceTrack(stream?.getTracks().find(t=>t.kind===kind)||null)}\nasync function offer(id){const p=peer(id);for(const kind of ['audio','video'])await attach(p,p.pc.addTransceiver(kind));await p.pc.setLocalDescription(await p.pc.createOffer());socket.emit('signal',{to:id,kind:'offer',payload:p.pc.localDescription})}\nasync function flush(p){for(const c of p.pending)await p.pc.addIceCandidate(c);p.pending=[]}\nfunction broadcastState(){socket.emit('state',{mic:!muted,video:videoMode})}\nasync function stopVideo(){const old=videoStream;videoStream=null;videoMode='off';for(const p of peers.values())await p.video?.replaceTrack(null).catch(()=>{});old?.getTracks().forEach(t=>t.stop());removeTile('self');broadcastState();setControls()}\nasync function changeVideo(mode){if(!joined||videoBusy)return;if(videoMode===mode){await stopVideo();return}if(mode==='screen'&&!navigator.mediaDevices?.getDisplayMedia){note('Bu cihaz ekran paylaşımını desteklemiyor');return}const s=session;videoBusy=true;let next;try{next=mode==='screen'?await navigator.mediaDevices.getDisplayMedia({video:true,audio:false}):await navigator.mediaDevices.getUserMedia({video:true,audio:false})}catch(e){videoBusy=false;note('İzin verilmedi: '+e.name);return}if(s===session)await stopVideo();videoBusy=false;if(s!==session){next.getTracks().forEach(t=>t.stop());return}videoStream=next;videoMode=mode;const track=next.getVideoTracks()[0];track.onended=()=>{if(videoStream===next)stopVideo()};tile('self','Sen • '+(mode==='screen'?'Ekran':'Kamera'),next,true);for(const p of peers.values())await p.video?.replaceTrack(track).catch(()=>{});broadcastState();setControls();note(mode==='screen'?'Ekran paylaşılıyor':'Kamera açık')}\nasync function leave(){session++;if(joined&&socket.connected)socket.emit('leave');joined=null;await stopVideo();micStream?.getTracks().forEach(t=>t.stop());micStream=null;for(const id of [...peers.keys()])closePeer(id);roster=[];muted=false;setControls();note('Odadan ayrıldın')}\nasync function join(){if(!socket.connected){note('Sunucuya bağlı değilsin');return}if(joining)return;if(!navigator.mediaDevices?.getUserMedia){note('Mikrofon için HTTPS adresi gerekli');return}const room=selected;joining=true;let stream;try{if(joined)await leave();const s=session;await iceReady;stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});if(s!==session||!socket.connected){stream.getTracks().forEach(t=>t.stop());return}}catch(e){note('Mikrofon izni gerekli: '+e.name);return}finally{joining=false}micStream=stream;joined=room;muted=false;socket.emit('profile',{name:userName()});socket.emit('join',joined);setControls();note('Ses odasına bağlanılıyor...')}\n$('join').onclick=join;$('leave').onclick=leave;$('cam').onclick=()=>changeVideo('camera');$('screen').onclick=()=>changeVideo('screen');$('mic').onclick=()=>{if(!micStream)return;muted=!muted;micStream.getAudioTracks().forEach(t=>t.enabled=!muted);broadcastState();setControls()};$('save').onclick=()=>{localStorage.setItem('hyperoxName',userName());socket.emit('profile',{name:userName()});note('Kullanıcı adı kaydedildi')};$('name').value=localStorage.getItem('hyperoxName')||'Hyperox';$('chatForm').onsubmit=e=>{e.preventDefault();const t=$('message').value.trim();if(t){socket.emit('chat',{room:selected,text:t});$('message').value=''}};for(const b of $('emojis').querySelectorAll('button'))b.onclick=()=>{$('message').value+=b.textContent;$('message').focus()};\nsocket.on('connect',()=>{$('connection').textContent='🟢 Bağlı';socket.emit('profile',{name:userName()});socket.emit('history',selected);note('Sunucuya bağlandın')});socket.on('disconnect',()=>{$('connection').textContent='🔴 Bağlantı kesildi';friendList=[];renderPeople();leave();note('Bağlantı kesildi')});socket.on('directory',data=>{directory=data;renderChannels();$('count').textContent=String((data.find(x=>x.room===selected)?.people||[]).length)});socket.on('online',list=>{online=list;renderPeople()});socket.on('friends',list=>{friendList=list;renderPeople()});socket.on('friend-request',r=>{if(confirm(r.name+' arkadaşlık isteği gönderdi. Kabul ediyor musun?'))socket.emit('friend-accept',r.id)});socket.on('roster',list=>{roster=list;for(const id of peers.keys())updatePeerTile(id);if(joined===selected)$('count').textContent=String(list.length)});socket.on('joined',async data=>{if(joined!==data.room)return;note('Odaya katıldın: '+data.room);for(const p of data.peers){try{await offer(p.id)}catch(e){note('Bağlantı hatası: '+e.message)}}});socket.on('peer-left',closePeer);socket.on('signal',d=>{if(!joined)return;if(d.kind!=='offer'&&!peers.has(d.from))return;const p=peer(d.from);p.queue=p.queue.then(()=>handleSignal(p,d)).catch(e=>{if(peers.get(d.from)===p)note('Bağlantı hatası: '+e.message)})});\nasync function handleSignal(p,d){if(d.kind==='candidate'){if(p.pc.remoteDescription)await p.pc.addIceCandidate(d.payload);else p.pending.push(d.payload)}else if(d.kind==='offer'){await p.pc.setRemoteDescription(d.payload);for(const t of p.pc.getTransceivers())await attach(p,t);await flush(p);await p.pc.setLocalDescription(await p.pc.createAnswer());socket.emit('signal',{to:d.from,kind:'answer',payload:p.pc.localDescription})}else if(d.kind==='answer'){await p.pc.setRemoteDescription(d.payload);await flush(p)}}\nsocket.on('chat',appendMessage);socket.on('history',d=>{if(d.room!==selected)return;$('messages').replaceChildren();d.messages.forEach(appendMessage)});selectRoom(selected);\n\nconst el=(tag,cls,text,parent)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;parent?.append(e);return e};\nconst bar=document.querySelector('.controls'),side=document.querySelector('.sidebar');\n// Sağırlaştır\nlet deaf=false;const deafBtn=el('button','','🎧 Sesi Kapat',bar);\nconst applyDeaf=()=>document.querySelectorAll('audio').forEach(a=>a.muted=deaf);\ndeafBtn.onclick=()=>{deaf=!deaf;deafBtn.textContent=deaf?'🔈 Sesi Aç':'🎧 Sesi Kapat';applyDeaf()};\nnew MutationObserver(applyDeaf).observe(document.body,{childList:true});\n// Yeni kanal ve durum\nconst add=el('button','','➕ Kanal oluştur');$('channels').after(add);\nadd.onclick=()=>{const n=prompt('Kanal adı');if(n)socket.emit('create-channel',n)};\nconst status=el('select','');for(const [v,t] of [['🟢','Çevrim içi'],['🌙','Boşta'],['⛔','Rahatsız etmeyin']])el('option','',v+' '+t,status).value=v;\nside.querySelector('.profile').before(status);status.onchange=()=>socket.emit('status',status.value);\n// Yazıyor... ve özel mesaj\nconst typing=el('div','typing');$('chatForm').before(typing);let last=0,timer;\n$('message').addEventListener('input',()=>{if(Date.now()-last>1500){last=Date.now();socket.emit('typing',selected)}});\nsocket.on('typing',d=>{if(d.room!==selected||d.id===socket.id)return;typing.textContent=d.name+' yazıyor…';clearTimeout(timer);timer=setTimeout(()=>typing.textContent='',2500)});\n$('message').placeholder='Mesaj yaz… (özel: /dm Ad mesaj)';\nconst send=$('chatForm').onsubmit;\n$('chatForm').onsubmit=e=>{const t=$('message').value.trim();if(!t.startsWith('/dm '))return send(e);e.preventDefault();const rest=t.slice(4);\n const u=online.filter(u=>rest.startsWith(u.name+' ')).sort((a,b)=>b.name.length-a.name.length)[0];\n if(!u){note('Kullanıcı bulunamadı');return}socket.emit('dm',{name:u.name,text:rest.slice(u.name.length+1)});$('message').value=''};\nsocket.on('dm',m=>{el('p','dm','🔒 '+m.from+' → '+m.to+': '+m.text,$('messages'));$('messages').scrollTop=$('messages').scrollHeight});\n// 3D oyunlar\nconst open=el('button','primary','🎮 Oyunlar',document.querySelector('.roombar')),panel=el('div','games',null,document.body);panel.hidden=true;\nel('button','',\"✖ Kapat\",panel).onclick=()=>panel.hidden=true;\nconst hint=el('p','','',panel),hintJoin=el('button','primary','🔊 Odaya katıl ve oyna',panel);hintJoin.onclick=()=>join();\nel('h3','','3D XOX',panel);const info=el('p','','Sıra: X',panel),board=el('div','board',null,panel);\nconst cells=Array.from({length:9},(_,i)=>{const c=el('button','cell','',board);c.onclick=()=>socket.emit('ttt',i);return c});\nel('button','','Yeni oyun',panel).onclick=()=>socket.emit('ttt','reset');\nel('h3','','3D Zar',panel);const scene=el('div','scene',null,panel),cube=el('div','cube',null,scene);\nfor(let n=1;n<=6;n++)el('div','face f'+n,'⚀⚁⚂⚃⚄⚅'[n-1],cube);\nconst result=el('p','','',panel);el('button','','🎲 Zar at',panel).onclick=()=>socket.emit('dice');\nconst angles=[[0,0],[0,-90],[-90,0],[90,0],[0,90],[0,180]];let spins=0;\nsocket.on('dice',d=>{spins+=2;const[x,y]=angles[d.value-1];cube.style.transform=`rotateX(${x+spins*360}deg) rotateY(${y+spins*360}deg)`;result.textContent=d.name+': '+d.value});\nsocket.on('ttt',g=>{cells.forEach((c,i)=>c.textContent=g.b[i]);info.textContent=g.win||'Sıra: '+g.turn});\nconst reset=()=>{cells.forEach(c=>c.textContent='');info.textContent='Sıra: X';result.textContent=''};\nsocket.on('joined',()=>{reset();socket.emit('ttt','view')});\nconst gate=()=>{hint.textContent=joined?'':'Oynamak için önce bir odaya katıl.';hintJoin.hidden=!!joined};\nconst showGames=()=>{panel.hidden=false;gate();if(joined)socket.emit('ttt','view')};\nopen.onclick=showGames;\nconst icon=document.querySelector('.rail .server');icon.title='Oyunlar';icon.style.cursor='pointer';icon.onclick=showGames;\nsocket.on('joined',gate);socket.on('disconnect',gate);$('leave').addEventListener('click',()=>setTimeout(gate,100));\n\n// Kayıt, giriş ve karakter\nconst auth=el('div','games',null,document.body);el('h3','','Hyperox hesabı',auth);\nconst field=(type,ph)=>{const i=el('input','field',null,auth);i.type=type;i.placeholder=ph;return i};\nconst aName=field('text','Kullanıcı adı'),aPass=field('password','Şifre (en az 6)');\nel('p','','Karakterini oluştur',auth);const hero=el('div','hero','🙂',auth),faces=el('div','',null,auth);\nfor(const f of ['🙂','😎','🤖','👽','🦊','🐺','🐯','🥷'])el('button','',f,faces).onclick=()=>hero.textContent=f;\nconst color=field('color','');color.value='#7456d8';color.oninput=()=>hero.style.background=color.value;\nconst msg=el('p','','',auth),sendAuth=register=>socket.emit('auth',{register,name:aName.value,pass:aPass.value,face:hero.textContent,color:color.value});\nel('button','primary','Kayıt ol',auth).onclick=()=>sendAuth(true);el('button','primary','Giriş yap',auth).onclick=()=>sendAuth(false);el('button','','Misafir devam et',auth).onclick=()=>auth.hidden=true;\nconst token=()=>localStorage.getItem('hyperoxToken');auth.hidden=!!token();\nsocket.on('connect',()=>{if(token())socket.emit('auth',{token:token()})});\nsocket.on('auth',r=>{if(!r.ok){localStorage.removeItem('hyperoxToken');auth.hidden=false;msg.textContent=r.error;return}localStorage.setItem('hyperoxToken',r.token);auth.hidden=true;$('name').value=r.name;$('name').readOnly=true;const av=document.querySelector('.avatar');av.textContent=r.face;av.style.background=r.color});\nel('button','','👤 Hesap değiştir',document.querySelector('.roombar')).onclick=()=>{localStorage.removeItem('hyperoxToken');location.reload()};\n// Müzik botu (ses tarayıcıda üretilir)\nconst dj=el('select','',null,bar);['🤖 Müzik botu: kapalı','🌙 Sakin','⚡ Enerjik','🕹️ Retro'].forEach((t,i)=>el('option','',t,dj).value=i);\nconst tunes=[[],[262,330,392,330,220,262,330,262],[330,330,494,440,330,587,494,440],[523,392,330,392,587,440,349,440]];\nlet ac,tune=0,step=0;\nsetInterval(()=>{if(!tune||!joined||deaf||!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=['sine','sine','sawtooth','square'][tune];o.frequency.value=tunes[tune][step++%8];g.gain.setValueAtTime(.04,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.35);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.36)},300);\ndocument.addEventListener('click',()=>{ac=ac||new AudioContext();ac.resume()},true);\ndj.onchange=()=>{if(!joined){dj.value=0;note('Önce odaya katıl');return}socket.emit('music',+dj.value)};\nsocket.on('music',n=>{tune=n;dj.value=n});socket.on('joined',()=>socket.emit('music-sync'));\n// 3D futbol ve araba yarışı\nel('h3','','⚽ 3D Penaltı',panel);const pitch=el('div','field3d',null,panel),keeper=el('span','keeper','🧤',pitch),ball=el('span','ball','⚽',pitch),fInfo=el('p','','Köşeyi seç',panel),shots=el('div','',null,panel);\nlet goals=0,busy=false;const pos=[18,50,82];\n['⬅️ Sol','⬆️ Orta','➡️ Sağ'].forEach((t,i)=>el('button','',t,shots).onclick=()=>{if(busy)return;busy=true;const k=Math.floor(Math.random()*3);keeper.style.left=pos[k]+'%';ball.style.left=pos[i]+'%';ball.style.bottom='68%';if(k!==i)goals++;fInfo.textContent=(k===i?'Kurtardı!':'GOL!')+' Toplam: '+goals;socket.emit('score',{game:'Penaltı gol',score:goals});setTimeout(()=>{ball.style.left=keeper.style.left='50%';ball.style.bottom='8%';busy=false},900)});\nel('h3','','🏎️ 3D Araba Yarışı',panel);const road=el('div','field3d road',null,panel),car=el('span','car','🏎️',road),rock=el('span','rock','🚧',road),rInfo=el('p','','',panel),drive=el('div','',null,panel);\nlet lane=1,rl=1,y=0,score=0,race;const stop=()=>{clearInterval(race);race=null};\nconst steer=d=>{lane=Math.max(0,Math.min(2,lane+d));car.style.left=pos[lane]+'%'};\nel('button','','⬅️',drive).onclick=()=>steer(-1);\nel('button','primary','Başla',drive).onclick=()=>{stop();y=score=0;race=setInterval(()=>{if(panel.hidden)return stop();y+=3+Math.min(score,20)/5;if(y>80){if(rl===lane){stop();rInfo.textContent='Çarptın! Skor: '+score;socket.emit('score',{game:'Yarış',score});return}if(y>100){y=0;score++;rl=Math.floor(Math.random()*3)}}rock.style.left=pos[rl]+'%';rock.style.top=y+'%';rInfo.textContent='Skor: '+score},50)};\nel('button','','➡️',drive).onclick=()=>steer(1);\nsocket.on('score',d=>note(d.name+' • '+d.game+': '+d.score));\nif('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});\nsocket.on('connect_error',()=>note('Sunucu uyanıyor, birazdan bağlanacak…'));\n"], "/sw.js": ["text/javascript", "// Sayfayı önbellekten hemen açar; yalnız uygulamanın kendi yanıtlarıyla yeniler\nconst C='hyperox-61',F=['/','/style.css?v=61','/client.js?v=61','/socket.io/socket.io.js'];\nself.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));\nself.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));\nself.addEventListener('fetch',e=>{const u=new URL(e.request.url),key=u.pathname+u.search;if(e.request.method!=='GET'||!F.includes(key))return;\n const fresh=fetch(e.request).then(async r=>{if(r.ok&&r.headers.get('X-Hyperox'))await(await caches.open(C)).put(key,r.clone());return r});\n e.waitUntil(fresh.catch(()=>{}));e.respondWith(caches.match(key).then(hit=>hit?Promise.race([fresh.then(r=>r.headers.get('X-Hyperox')?r:hit,()=>hit),new Promise(res=>setTimeout(()=>res(hit),2000))]):fresh));});\n"]};
+for(const[path,[type,body]]of Object.entries(FILES))app.get(path,(req,res)=>{res.setHeader('Content-Type',type+'; charset=utf-8');res.setHeader('Cache-Control','no-cache');res.setHeader('X-Hyperox','1');res.end(body)});
+// İsteğe bağlı TURN sunucusu: Render'da TURN_URL, TURN_USERNAME, TURN_CREDENTIAL ortam değişkenleri
+app.get('/config',(req,res)=>{const iceServers=[{urls:'stun:stun.l.google.com:19302'}];const{TURN_URL,TURN_USERNAME,TURN_CREDENTIAL}=process.env;if(TURN_URL)iceServers.push({urls:TURN_URL.split(','),username:TURN_USERNAME,credential:TURN_CREDENTIAL});res.json({iceServers});});
+const fs=require('fs'),crypto=require('crypto');
+const DB=require('path').join(process.env.DATA_DIR||__dirname,'users.json');
+let accounts={};try{accounts=JSON.parse(fs.readFileSync(DB,'utf8'))}catch(e){if(e.code!=='ENOENT')throw e}
+const hash=(p,salt)=>crypto.scryptSync(p,salt,32).toString('hex');
+const music=new Map();
+const channels=['Genel Ses','Oyun Odası','Müzik Odası','Yayın Odası'];
+const users=new Map(),friends=new Map(),requests=new Map(),games=new Map(),history=new Map();
+const safe=s=>typeof s==='string'?s.trim().slice(0,80):'';
+function list(room){return [...users].filter(([id,u])=>u.room===room).map(([id,u])=>({id,name:u.name,mic:u.mic,video:u.video}));}
+function update(){io.emit('directory',channels.map(room=>({room,people:list(room)})));}
+function leave(socket){const u=users.get(socket.id);if(!u||!u.room)return;const old=u.room;socket.leave('voice:'+old);u.room=null;u.video='off';io.to('voice:'+old).emit('peer-left',socket.id);io.to('voice:'+old).emit('roster',list(old));update();}
+function names(){return [...users].map(([id,u])=>({id,name:(u.name),status:u.status||'🟢'}));}
+function sendFriends(id){io.to(id).emit('friends',[...(friends.get(id)||[])].filter(x=>users.has(x)).map(x=>({id:x,name:users.get(x).name})));}
+io.on('connection',socket=>{
+ users.set(socket.id,{name:'Misafir',room:null,mic:false,video:'off'});
+ socket.emit('hello',{id:socket.id,channels});socket.emit('online',names());update();
+ let tries=0;
+ const enter=key=>{const a=accounts[key],u=users.get(socket.id);u.account=key;u.name=a.face+' '+a.name;socket.emit('auth',{ok:true,name:a.name,face:a.face,color:a.color,token:a.token});io.emit('online',names());update();if(u.room)io.to('voice:'+u.room).emit('roster',list(u.room));};
+ const fail=error=>socket.emit('auth',{ok:false,error});
+ socket.on('auth',d=>{if(typeof d?.token==='string'&&d.token){const k=Object.keys(accounts).find(k=>accounts[k].token===d.token);return k?enter(k):fail('Tekrar giriş yap');}
+  if(++tries>10)return fail('Çok fazla deneme');const name=safe(d?.name).slice(0,20),key='@'+name.toLocaleLowerCase('tr'),pass=typeof d?.pass==='string'?d.pass.slice(0,100):'';
+  if(name.length<3||pass.length<6)return fail('Ad en az 3, şifre en az 6 karakter olmalı');let a=accounts[key];
+  if(d.register){if(a)return fail('Bu ad alınmış');const salt=crypto.randomBytes(16).toString('hex');a=accounts[key]={name,salt,hash:hash(pass,salt),token:crypto.randomBytes(24).toString('hex'),face:safe(d.face).slice(0,4)||'🙂',color:/^#[0-9a-f]{6}$/i.test(d.color)?d.color:'#7456d8'};fs.writeFile(DB,JSON.stringify(accounts),e=>e&&console.error(e));}
+  else if(!a||hash(pass,a.salt)!==a.hash)return fail('Ad veya şifre yanlış');enter(key);});
+ socket.on('music',n=>{const r=users.get(socket.id).room;if(!r||![0,1,2,3].includes(n))return;music.set(r,n);io.to('voice:'+r).emit('music',n);});
+ socket.on('music-sync',()=>socket.emit('music',music.get(users.get(socket.id).room)||0));
+ socket.on('score',d=>{const u=users.get(socket.id);if(u.room&&Number.isInteger(d?.score))io.to('voice:'+u.room).emit('score',{name:u.name,game:safe(d.game),score:d.score});});
+ socket.on('profile',data=>{const u=users.get(socket.id);if(!u||u.account)return;if(accounts['@'+safe(data?.name).toLocaleLowerCase('tr')])return;u.name=safe(data?.name).slice(0,24)||'Misafir';io.emit('online',names());for(const f of friends.get(socket.id)||[])sendFriends(f);update();if(u.room)io.to('voice:'+u.room).emit('roster',list(u.room));});
+ socket.on('join',room=>{if(!channels.includes(room))return;leave(socket);const u=users.get(socket.id);u.room=room;u.mic=true;u.video='off';const others=list(room).filter(x=>x.id!==socket.id);socket.join('voice:'+room);socket.emit('joined',{room,peers:others});io.to('voice:'+room).emit('roster',list(room));update();});
+ socket.on('leave',()=>leave(socket));
+ const me=()=>users.get(socket.id);
+ socket.on('create-channel',n=>{const name=safe(n).slice(0,24);if(!name||channels.includes(name)||channels.length>=12)return;channels.push(name);update();});
+ socket.on('typing',room=>{if(channels.includes(room))io.emit('typing',{room,id:socket.id,name:me().name});});
+ socket.on('status',v=>{if(['🟢','🌙','⛔'].includes(v)){me().status=v;io.emit('online',names());}});
+ socket.on('dm',d=>{const text=safe(d?.text),to=[...users].find(([id,u])=>u.name===d?.name&&id!==socket.id);if(!to||!text)return;const m={from:me().name,to:to[1].name,text};io.to(to[0]).emit('dm',m);socket.emit('dm',m);});
+ socket.on('dice',()=>{const r=me().room;if(r)io.to('voice:'+r).emit('dice',{name:me().name,value:1+Math.floor(Math.random()*6)});});
+ socket.on('ttt',i=>{const r=me().room;if(!r)return;let g=games.get(r);if(i==='reset'||!g){g={b:Array(9).fill(''),turn:'X',X:null,O:null,win:''};games.set(r,g);}
+  if(Number.isInteger(i)&&i>=0&&i<9&&!g.win&&!g.b[i]){const p=g.turn,o=p==='X'?'O':'X';if(g[p]&&!users.has(g[p]))g[p]=null;if(!g[p]&&g[o]!==socket.id)g[p]=socket.id;if(g[p]===socket.id){g.b[i]=p;g.turn=o;if(['012','345','678','036','147','258','048','246'].some(l=>[...l].every(k=>g.b[k]===p)))g.win=p+' kazandı';else if(g.b.every(Boolean))g.win='Berabere';}}
+  io.to('voice:'+r).emit('ttt',g);});
+ socket.on('state',data=>{const u=users.get(socket.id);if(!u?.room)return;u.mic=!!data?.mic;u.video=['camera','screen'].includes(data?.video)?data.video:'off';io.to('voice:'+u.room).emit('roster',list(u.room));update();});
+ socket.on('signal',data=>{const sender=users.get(socket.id),target=users.get(data?.to);if(!sender?.room||sender.room!==target?.room)return;if(!['offer','answer','candidate'].includes(data.kind))return;io.to(data.to).emit('signal',{from:socket.id,kind:data.kind,payload:data.payload});});
+ socket.on('chat',data=>{const room=safe(data?.room);if(!channels.includes(room))return;const text=(typeof data?.text==='string'?data.text:'').trim().slice(0,500);if(!text)return;const msg={name:users.get(socket.id)?.name||'Misafir',room,text,time:Date.now()};const items=history.get(room)||[];items.push(msg);history.set(room,items.slice(-60));io.emit('chat',msg);});
+ socket.on('history',room=>{if(channels.includes(room))socket.emit('history',{room,messages:history.get(room)||[]});});
+ socket.on('friend-request',targetId=>{if(!users.has(targetId)||targetId===socket.id)return;if(!requests.has(targetId))requests.set(targetId,new Set());requests.get(targetId).add(socket.id);io.to(targetId).emit('friend-request',{id:socket.id,name:users.get(socket.id).name});});
+ socket.on('friend-accept',id=>{if(!users.has(id)||!requests.get(socket.id)?.delete(id))return;if(!friends.has(id))friends.set(id,new Set());if(!friends.has(socket.id))friends.set(socket.id,new Set());friends.get(id).add(socket.id);friends.get(socket.id).add(id);sendFriends(id);sendFriends(socket.id);});
+ socket.on('disconnect',()=>{leave(socket);users.delete(socket.id);friends.delete(socket.id);requests.delete(socket.id);for(const set of requests.values())set.delete(socket.id);for(const[id,set]of friends)if(set.delete(socket.id))sendFriends(id);io.emit('online',names());update();});
 });
-
-function saveData() {
-  try {
-    fs.writeFileSync(
-      DATA_FILE,
-      JSON.stringify(store, null, 2),
-      "utf8"
-    );
-  } catch (error) {
-    console.error("Veri kaydetme hatası:", error);
-  }
-}
-
-app.use(
-  express.static(path.join(__dirname, "public"))
-);
-
-app.get("/", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "public", "index.html")
-  );
-});
-
-function getVoiceRoom(socketId) {
-  for (const room of Object.keys(voiceUsers)) {
-    if (voiceUsers[room][socketId]) {
-      return room;
-    }
-  }
-
-  return null;
-}
-
-function removeFromVoice(socket) {
-  const oldRoom = getVoiceRoom(socket.id);
-
-  if (!oldRoom) return;
-
-  delete voiceUsers[oldRoom][socket.id];
-
-  socket.leave("voice:" + oldRoom);
-
-  io.to("voice:" + oldRoom).emit(
-    "webrtc-peer-left",
-    { peerId: socket.id }
-  );
-
-  io.emit("voice-update", voiceUsers);
-}
-
-io.on("connection", (socket) => {
-  console.log("Kullanıcı bağlandı:", socket.id);
-
-  socket.on("join-app", (data = {}) => {
-    const username = String(
-      data.username || "Misafir"
-    ).trim().slice(0, 24);
-
-    socket.data.username = username || "Misafir";
-
-    const requestedChannel = String(
-      data.channel || ""
-    );
-
-    const activeChannel =
-      store.textChannels.includes(requestedChannel)
-        ? requestedChannel
-        : store.textChannels[0];
-
-    if (socket.data.textChannel) {
-      socket.leave(
-        "text:" + socket.data.textChannel
-      );
-    }
-
-    socket.join("text:" + activeChannel);
-    socket.data.textChannel = activeChannel;
-
-    socket.emit("init-state", {
-      textChannels: store.textChannels,
-      voiceChannels: store.voiceChannels,
-      activeChannel,
-      history: store.messages[activeChannel] || [],
-      voiceUsers
-    });
-  });
-
-  // YENI ODA OLUSTUR
-
-  socket.on("create-room", (data = {}) => {
-    if (!socket.data.username) return;
-
-    const name = String(data.name || "")
-      .trim()
-      .slice(0, 24);
-
-    if (!name) return;
-
-    if (data.type === "voice") {
-      if (store.voiceChannels.includes(name)) return;
-
-      store.voiceChannels.push(name);
-      voiceUsers[name] = {};
-    } else {
-      const slug = name
-        .toLocaleLowerCase("tr-TR")
-        .replace(/[^\p{L}\p{N}\s-]/gu, "")
-        .replace(/\s+/g, "-")
-        .slice(0, 24);
-
-      if (!slug) return;
-      if (store.textChannels.includes(slug)) return;
-
-      store.textChannels.push(slug);
-      store.messages[slug] = [];
-    }
-
-    saveData();
-
-    io.emit("rooms-updated", {
-      textChannels: store.textChannels,
-      voiceChannels: store.voiceChannels,
-      voiceUsers
-    });
-  });
-
-  // METIN KANALI DEGISTIR
-
-  socket.on("switch-channel", (channel) => {
-    if (!socket.data.username) return;
-
-    if (!store.textChannels.includes(channel)) {
-      return;
-    }
-
-    if (socket.data.textChannel) {
-      socket.leave(
-        "text:" + socket.data.textChannel
-      );
-    }
-
-    socket.join("text:" + channel);
-    socket.data.textChannel = channel;
-
-    socket.emit(
-      "channel-history",
-      store.messages[channel] || []
-    );
-  });
-
-  // MESAJ GONDER
-
-  socket.on("send-message", (data = {}) => {
-    if (!socket.data.username) return;
-
-    const channel = String(data.channel || "");
-    const text = String(data.text || "")
-      .trim()
-      .slice(0, 2000);
-
-    if (!text) return;
-
-    if (!store.textChannels.includes(channel)) {
-      return;
-    }
-
-    if (socket.data.textChannel !== channel) {
-      return;
-    }
-
-    const message = {
-      id:
-        Date.now().toString(36) +
-        Math.random().toString(36).slice(2),
-      user: socket.data.username,
-      text,
-      time: new Date().toLocaleTimeString("tr-TR", {
-        hour: "2-digit",
-        minute: "2-digit"
-      })
-    };
-
-    if (!store.messages[channel]) {
-      store.messages[channel] = [];
-    }
-
-    store.messages[channel].push(message);
-
-    if (store.messages[channel].length > 200) {
-      store.messages[channel].shift();
-    }
-
-    saveData();
-
-    io.to("text:" + channel).emit("new-message", {
-      channel,
-      msg: message
-    });
-  });
-
-  // SES ODASINA KATIL
-
-  socket.on("join-voice", (room) => {
-    if (!socket.data.username) return;
-
-    if (!store.voiceChannels.includes(room)) {
-      return;
-    }
-
-    removeFromVoice(socket);
-
-    const existingPeers = Object.keys(
-      voiceUsers[room]
-    );
-
-    socket.join("voice:" + room);
-
-    voiceUsers[room][socket.id] = {
-      id: socket.id,
-      username: socket.data.username,
-      muted: false,
-      sharing: false
-    };
-
-    io.emit("voice-update", voiceUsers);
-
-    // Yeni katılan kullanıcıya, odadaki
-    // mevcut kullanıcılar teklif gönderir.
-    existingPeers.forEach((peerId) => {
-      io.to(peerId).emit("webrtc-peer-joined", {
-        peerId: socket.id,
-        voiceRoom: room
-      });
-    });
-  });
-
-  // SES ODASINDAN CIK
-
-  socket.on("leave-voice", () => {
-    removeFromVoice(socket);
-  });
-
-  // MIKROFON DURUMU
-
-  socket.on("toggle-mute", (muted) => {
-    const room = getVoiceRoom(socket.id);
-
-    if (!room) return;
-
-    voiceUsers[room][socket.id].muted =
-      Boolean(muted);
-
-    io.emit("voice-update", voiceUsers);
-  });
-
-  // EKRAN PAYLASIM DURUMU
-
-  socket.on("toggle-screen", (sharing) => {
-    const room = getVoiceRoom(socket.id);
-
-    if (!room) return;
-
-    voiceUsers[room][socket.id].sharing =
-      Boolean(sharing);
-
-    io.emit("voice-update", voiceUsers);
-  });
-
-  // WEBRTC SINYALLEŞME
-
-  socket.on("webrtc-signal", (data = {}) => {
-    const targetId = String(data.targetId || "");
-
-    const senderRoom = getVoiceRoom(socket.id);
-    const targetRoom = getVoiceRoom(targetId);
-
-    if (!senderRoom || senderRoom !== targetRoom) {
-      return;
-    }
-
-    if (!data.signal || typeof data.signal !== "object") {
-      return;
-    }
-
-    io.to(targetId).emit("webrtc-signal", {
-      fromId: socket.id,
-      signal: data.signal
-    });
-  });
-
-  // BAGLANTI KESILDI
-
-  socket.on("disconnect", () => {
-    removeFromVoice(socket);
-
-    console.log("Kullanıcı ayrıldı:", socket.id);
-  });
-});
-
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(
-    "HYPEROX VOICE 9.3.0 çalışıyor. Port: " + PORT
-  );
-});
+server.listen(process.env.PORT||3000,'0.0.0.0',()=>console.log('HYPEROX VOICE: http://localhost:'+(process.env.PORT||3000)));
