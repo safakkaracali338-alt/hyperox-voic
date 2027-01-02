@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+  <title>HYPEROX VOICE 9.3.0</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div id="login-modal" class="modal-backdrop">
+  <div class="modal-card">
+    <h2>HYPEROX VOICE</h2>
+    <p>Sunucuya bağlanmak için kullanıcı adını gir</p>
+    <input id="username-input"
+           placeholder="Kullanıcı adın"
+           maxlength="24">
+    <button id="enter-btn">Sunucuya Gir</button>
+  </div>
+</div>
+
+<div id="room-modal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <h2>Yeni Oda Oluştur</h2>
+    <p>Metin veya ses kanalı ekle</p>
+
+    <input id="room-name-input"
+           placeholder="Oda adı"
+           maxlength="24">
+
+    <select id="room-type-select">
+      <option value="text"># Metin Kanalı</option>
+      <option value="voice">🔊 Ses Kanalı</option>
+    </select>
+
+    <div class="modal-actions">
+      <button id="cancel-room-btn"
+              class="btn-secondary">İptal</button>
+      <button id="create-room-btn">Oluştur</button>
+    </div>
+  </div>
+</div
